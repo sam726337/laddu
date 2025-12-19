@@ -1,0 +1,14 @@
+# Python
+__pycache__/
+*.pyc
+*.pyo
+*.pyd
+
+# Virtualenv
+.venv/
+
+# Buildozer
+.buildozer/
+
+# Other
+vosk-model-small-en-us-0.15.zip

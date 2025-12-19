@@ -1,0 +1,8 @@
+flask
+google-generativeai
+speechrecognition
+gtts
+pygame
+vosk
+pyttsx3
+gunicorn

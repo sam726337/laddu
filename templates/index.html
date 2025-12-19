@@ -1,0 +1,138 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Gemini Chatbot PWA</title>
+    <link rel="stylesheet" href="/static/style.css">
+    <link rel="manifest" href="/static/manifest.json">
+    <meta name="theme-color" content="#2196F3"/>
+</head>
+<body>
+    <div class="chat-container" id="chat-container" style="display: flex;">
+        <div class="chat-header">
+            <h2>Gemini Chatbot</h2>
+            <a href="/logout" class="logout-button">Logout</a>
+        </div>
+        <div class="chat-history" id="chat-history">
+            <!-- Chat messages will be appended here -->
+        </div>
+        <div class="chat-input">
+            <input type="text" id="user-input" placeholder="Type your message...">
+            <button id="send-button">Send</button>
+        </div>
+    </div>
+
+    <script>
+        const chatHistory = document.getElementById('chat-history');
+        const userInput = document.getElementById('user-input');
+        const sendButton = document.getElementById('send-button');
+        const chatContainer = document.getElementById('chat-container');
+
+        let sessionId = localStorage.getItem('chatSessionId');
+
+        if (!sessionId) {
+            sessionId = 'session_' + Math.random().toString(36).substr(2, 9);
+            localStorage.setItem('chatSessionId', sessionId);
+        }
+
+        function addMessage(sender, message, isBot = false) {
+            const messageElement = document.createElement('div');
+            messageElement.classList.add('chat-message');
+            messageElement.classList.add(isBot ? 'bot-message' : 'user-message');
+            messageElement.innerHTML = `<b>${sender}</b><p>${message}</p>`;
+            chatHistory.appendChild(messageElement);
+            chatHistory.scrollTop = chatHistory.scrollHeight;
+        }
+
+        function speakText(text) {
+            if ('speechSynthesis' in window) {
+                const utterance = new SpeechSynthesisUtterance(text);
+                utterance.lang = 'en-US';
+                utterance.rate = 0.8; // Set speech rate to 80% of default
+                window.speechSynthesis.speak(utterance);
+            } else {
+                console.warn('Speech synthesis not supported in this browser.');
+            }
+        }
+
+        async function sendMessage() {
+            const message = userInput.value.trim();
+            if (message) {
+                addMessage('You', message);
+                userInput.value = '';
+
+                const thinkingMessage = document.createElement('div');
+                thinkingMessage.classList.add('chat-message', 'bot-message');
+                thinkingMessage.id = 'thinking-message';
+                thinkingMessage.innerHTML = '<b>SAM</b><p><img src="https://media.giphy.com/media/3o7bu3XilJ5BOiSGic/giphy.gif" alt="thinking..." style="width: 50px;"></p>';
+                chatHistory.appendChild(thinkingMessage);
+                chatHistory.scrollTop = chatHistory.scrollHeight;
+
+                try {
+                    const response = await fetch('/chat', {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({ message: message, session_id: sessionId })
+                    });
+
+                    const thinkingElement = document.getElementById('thinking-message');
+                    if (thinkingElement) {
+                        chatHistory.removeChild(thinkingElement);
+                    }
+
+                    if (response.status === 429) {
+                        addMessage('Error', 'You have exceeded the daily quota for the chatbot. Please try again tomorrow.', true);
+                        return;
+                    }
+
+                    const data = await response.json();
+                    if (data.response) {
+                        addMessage('SAM', data.response, true);
+                        speakText(data.response);
+                    } else if (data.error) {
+                        addMessage('Error', data.error, true);
+                    }
+                } catch (error) {
+                    const thinkingElement = document.getElementById('thinking-message');
+                    if (thinkingElement) {
+                        chatHistory.removeChild(thinkingElement);
+                    }
+                    addMessage('Error', 'Could not connect to the chatbot.', true);
+                    console.error('Error sending message:', error);
+                }
+            }
+        }
+
+        async function initChat() {
+            try {
+                const response = await fetch('/init_chat', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ session_id: sessionId })
+                });
+                const data = await response.json();
+                if (data.response) {
+                    addMessage('SAM', data.response, true);
+                    speakText(data.response);
+                } else if (data.error) {
+                    addMessage('Error', data.error, true);
+                }
+            } catch (error) {
+                addMessage('Error', 'Could not connect to the chatbot.', true);
+                console.error('Error initializing chat:', error);
+            }
+        }
+
+        sendButton.addEventListener('click', sendMessage);
+        userInput.addEventListener('keypress', (event) => {
+            if (event.key === 'Enter') {
+                sendMessage();
+            }
+        });
+
+        window.addEventListener('load', initChat);
+
+    </script>
+</body>
+</html>
